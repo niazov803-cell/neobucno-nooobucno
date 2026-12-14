@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>С днём рождения, Апако!</title>
+<meta name="claude:search" content="Интерактивная поздравительная открытка с днём рождения для Апако. Нужно задуть свечи на торте, после чего появляются конфетти и пожелания. Яркий праздничный вид, похож на электронную открытку.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Nunito:wght@500;700&display=swap">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#f1e9ff; --ink:#2a1450; --muted:#6a5a8a; --cake:#ff6f91; --cream:#ffffff; --gold:#ffb703; --teal:#1fb5a6; --btn:#2a1450; --btnink:#ffffff;
+  --head:'Unbounded','Arial Black',sans-serif; --body:'Nunito','Segoe UI',Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#1c0f38;--ink:#fff4e0;--muted:#c3b3e6;--cream:#fff4e0;--btn:#ffb703;--btnink:#2a1450}
+}
+:root[data-theme="dark"]{--bg:#1c0f38;--ink:#fff4e0;--muted:#c3b3e6;--cream:#fff4e0;--btn:#ffb703;--btnink:#2a1450}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);text-align:center;touch-action:pan-y}
+main{max-width:720px;margin:0 auto;padding:28px 20px 48px;position:relative;z-index:1}
+h1{font-family:var(--head);font-weight:800;font-size:clamp(30px,8vw,52px);line-height:1.1;margin:8px 0 10px;letter-spacing:-.02em}
+h1 span{display:block;font-size:.55em;font-weight:600;color:var(--cake);margin-bottom:6px}
+.sub{color:var(--muted);font-size:18px;margin:0 0 6px;min-height:28px}
+svg{width:min(100%,460px);height:auto;margin:10px auto 0;display:block;overflow:visible}
+.candle{cursor:pointer}
+.candle:focus-visible{outline:3px solid var(--teal);outline-offset:4px}
+.flame{transform-box:fill-box;transform-origin:50% 100%;animation:flick .5s ease-in-out infinite alternate;transition:opacity .25s,transform .25s}
+.candle.out .flame{opacity:0;transform:scale(.2)}
+.candle.out .smoke{opacity:1}
+.smoke{opacity:0;transition:opacity .3s}
+@keyframes flick{from{transform:scale(1,1) rotate(-3deg)}to{transform:scale(.92,1.1) rotate(3deg)}}
+button{font:700 17px var(--body);background:var(--btn);color:var(--btnink);border:0;border-radius:999px;padding:14px 28px;cursor:pointer;margin-top:14px}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+#wishes{margin:22px auto 0;max-width:460px;display:none}
+#wishes.show{display:block;animation:pop .5s ease-out}
+#wishes p{font-size:19px;line-height:1.5;margin:0 0 12px}
+#wishes .big{font-family:var(--head);font-weight:600;font-size:20px;color:var(--teal)}
+@keyframes pop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+@media (prefers-reduced-motion:reduce){.flame{animation:none}#wishes.show{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<main>
+  <h1><span>С днём рождения,</span>Апако!</h1>
+  <p class="sub" id="sub">Загадай желание и задуй свечи</p>
+
+  <svg viewBox="0 0 360 300" role="img" aria-label="Торт с пятью свечами">
+    <ellipse cx="180" cy="278" rx="150" ry="14" fill="currentColor" opacity=".12"/>
+    <rect x="40" y="190" width="280" height="84" rx="14" fill="var(--cake)"/>
+    <rect x="70" y="130" width="220" height="64" rx="14" fill="var(--gold)"/>
+    <path d="M40 204c20 22 40-6 60 14s40-8 60 12 40-8 60 12 40-8 60 10 30-8 40-8v-34H40z" fill="var(--cream)"/>
+    <path d="M70 142c18 20 36-4 55 14s36-6 55 12 36-6 55 12 36-8 55 4v-30H70z" fill="var(--cream)"/>
+    <g id="candles"></g>
+  </svg>
+
+  <button id="blow" type="button">Задуть все свечи</button>
+
+  <section id="wishes" aria-live="polite">
+    <p class="big">Ура! Желание принято.</p>
+    <p>Апако, пусть этот год будет добрым, ярким и щедрым на радость.</p>
+    <p>Пусть рядом будут близкие, а все задуманное получается легко.</p>
+    <p>Здоровья, счастья и самых тёплых моментов!</p>
+  </section>
+</main>
+
+<script>
+(function(){
+  var colors=['#ff6f91','#1fb5a6','#ffb703','#7b5cff','#ff8a3d'];
+  var g=document.getElementById('candles'), NS='http://www.w3.org/2000/svg';
+  var xs=[100,140,180,220,260], total=xs.length, outCount=0, done=false;
+  var sub=document.getElementById('sub'), wishes=document.getElementById('wishes'), blow=document.getElementById('blow');
+
+  xs.forEach(function(x,i){
+    var c=document.createElementNS(NS,'g');
+    c.setAttribute('class','candle'); c.setAttribute('tabindex','0'); c.setAttribute('role','button');
+    c.setAttribute('aria-label','Свеча '+(i+1)+': задуть');
+    c.innerHTML='<rect x="'+(x-7)+'" y="82" width="14" height="52" rx="4" fill="'+colors[i]+'"/>'+
+      '<rect x="'+(x-7)+'" y="96" width="14" height="6" fill="#fff" opacity=".45"/>'+
+      '<rect x="'+(x-14)+'" y="40" width="28" height="94" fill="transparent"/>'+
+      '<path class="flame" d="M'+x+' 52c9 10 9 20 0 28-9-8-9-18 0-28z" fill="#ffb703"/>'+
+      '<path class="flame" d="M'+x+' 62c5 6 5 12 0 16-5-4-5-10 0-16z" fill="#fff3c4"/>'+
+      '<path class="smoke" d="M'+x+' 78c-6-8 6-12 0-22" fill="none" stroke="#999" stroke-width="2" stroke-linecap="round"/>';
+    c.addEventListener('click',function(){snuff(c)});
+    c.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();snuff(c)}});
+    g.appendChild(c);
+  });
+
+  function snuff(c){
+    if(c.classList.contains('out'))return;
+    c.classList.add('out'); c.removeAttribute('tabindex'); outCount++; buzz(12);
+    if(outCount===total)celebrate();
+    else sub.textContent='Осталось свечей: '+(total-outCount);
+  }
+  blow.addEventListener('click',function(){
+    var list=g.querySelectorAll('.candle:not(.out)');
+    list.forEach(function(c,i){setTimeout(function(){snuff(c)},i*140)});
+  });
+
+  function celebrate(){
+    if(done)return; done=true;
+    sub.textContent='Проведи по конфетти пальцем или курсором: оно разлетится';
+    blow.textContent='Ещё конфетти';
+    wishes.classList.add('show');
+    burst();
+    blow.onclick=function(){burst();buzz([20,30,40])};buzz([30,40,60]);
+  }
+
+  var cv=document.getElementById('c'), ctx=cv.getContext('2d'), parts=[], raf=0;
+  function size(){var r=window.devicePixelRatio||1;cv.width=innerWidth*r;cv.height=innerHeight*r;ctx.setTransform(r,0,0,r,0,0)}
+  size(); addEventListener('resize',function(){size();parts.forEach(function(p){if(p.landed)p.y=innerHeight-p.off});draw()});
+  var palette=['#ff6f91','#1fb5a6','#ffb703','#7b5cff','#ff8a3d','#ffffff'];
+  function burst(){
+    if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+    for(var i=0;i<140;i++){
+      var side=i%2?1:-1;
+      parts.push({x:innerWidth/2+side*20,y:innerHeight*.55,vx:side*(Math.random()*7+1)+(Math.random()-.5)*3,vy:-Math.random()*13-4,
+        w:Math.random()*8+5,h:Math.random()*5+3,r:Math.random()*6,vr:(Math.random()-.5)*.35,c:palette[i%palette.length],landed:false,off:Math.random()*16+3});
+    }
+    if(!raf)raf=requestAnimationFrame(tick);
+  }
+  var ptr={x:0,y:0,on:false}, calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  function buzz(n){try{if(navigator.vibrate)navigator.vibrate(n)}catch(e){}}
+  function ensure(){if(!raf)raf=requestAnimationFrame(tick)}
+  function draw(){
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+    parts.forEach(function(p){
+      var f=Math.cos(p.ph||0), a=Math.abs(f)*.85+.15, hh=p.h*a;
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.r);
+      ctx.fillStyle=p.c;ctx.fillRect(-p.w/2,-hh/2,p.w,hh);
+      ctx.fillStyle=f<0?'rgba(0,0,0,.28)':'rgba(255,255,255,.18)';ctx.fillRect(-p.w/2,-hh/2,p.w,hh);
+      ctx.fillStyle='rgba(0,0,0,.22)';ctx.fillRect(-p.w/2,hh/2-1,p.w,1);
+      ctx.restore();
+    });
+  }
+  function tick(){
+    var moving=false, H=innerHeight, W=innerWidth;
+    parts.forEach(function(p){
+      if(p.ph===undefined){p.ph=Math.random()*6;p.fs=.08+Math.random()*.18}
+      if(p.landed)return;
+      p.vy+=.28;p.vx*=.985;p.vy*=.992;
+      if(p.vy>5.5)p.vy*=.92;
+      p.ph+=p.fs;p.x+=p.vx+Math.sin(p.ph*.7)*.5;p.y+=p.vy;p.r+=p.vr;p.vr*=.99;
+      if(p.x<0){p.x=0;p.vx=Math.abs(p.vx)*.5}
+      if(p.x>W){p.x=W;p.vx=-Math.abs(p.vx)*.5}
+      var fl=H-p.off;
+      if(p.y>=fl){
+        p.y=fl;
+        if(p.vy>3){p.vy=-p.vy*.3;p.vx*=.7;moving=true}
+        else{p.landed=true;p.vx=0;p.vy=0;p.vr=0;p.fs=0;p.ph=Math.random()*.9}
+      }else moving=true;
+    });
+    if(parts.length>900)parts=parts.slice(parts.length-900);
+    draw();
+    raf=moving?requestAnimationFrame(tick):0;
+  }
+  function push(x,y,dx,dy){
+    var R=80,any=false;
+    dx=Math.max(-40,Math.min(40,dx));dy=Math.max(-40,Math.min(40,dy));
+    parts.forEach(function(p){
+      var ax=p.x-x,ay=p.y-y,d=Math.sqrt(ax*ax+ay*ay);
+      if(d>R)return;
+      var k=1-d/R,n=d||1;
+      p.landed=false;any=true;
+      p.vx+=(dx*.25+ax/n*3)*k;
+      p.vy+=(dy*.25-2.5-Math.abs(ay/n)*1.5)*k;
+      p.vr+=(Math.random()-.5)*.4*k;p.fs=.1+Math.random()*.2;
+    });
+    if(any)ensure();
+  }
+  addEventListener('pointermove',function(e){
+    var dx=e.clientX-ptr.x,dy=e.clientY-ptr.y,had=ptr.on;
+    ptr.x=e.clientX;ptr.y=e.clientY;ptr.on=true;
+    if(!had||calm||!parts.length)return;
+    push(e.clientX,e.clientY,dx,dy);
+  });
+  addEventListener('pointerdown',function(e){
+    ptr.x=e.clientX;ptr.y=e.clientY;ptr.on=true;
+    if(!done||calm)return;
+    for(var i=0;i<18;i++){
+      parts.push({x:e.clientX,y:e.clientY,vx:(Math.random()-.5)*10,vy:-Math.random()*9-2,w:Math.random()*8+5,h:Math.random()*5+3,r:Math.random()*6,vr:(Math.random()-.5)*.35,c:palette[i%palette.length],landed:false,off:Math.random()*16+3});
+    }
+    push(e.clientX,e.clientY,0,0);
+    buzz(8);ensure();
+  });
+})();
+</script>
+</body>
+</html>
